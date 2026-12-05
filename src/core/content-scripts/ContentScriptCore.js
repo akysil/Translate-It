@@ -62,6 +62,25 @@ export function ContentScriptCore() {
       }
     });
 
+    this.messageHandler.registerHandler(MessageActions.GET_SELECTED_TEXT, async () => {
+      // This core stays alive on excluded pages (and with the extension turned
+      // off); read the page only when the policy explicitly allows it and the
+      // saved exclusions don't match the full URL, as ExclusionChecker does.
+      const url = window.location.href;
+      try {
+        const { isUrlAllowedAsync } = await import('@/features/exclusion/utils/exclusion-utils.js');
+        if (!await isUrlAllowedAsync(url)) return { selectedText: '' };
+        const [{ settingsManager }, { isUrlExcluded }] = await Promise.all([
+          import('@/shared/managers/SettingsManager.js'),
+          import('@/utils/ui/exclusion.js'),
+        ]);
+        if (isUrlExcluded(url, await settingsManager.getAsync('EXCLUDED_SITES', []))) return { selectedText: '' };
+      } catch {
+        return { selectedText: '' };
+      }
+      return { selectedText: window.getSelection()?.toString().trim() || '' };
+    });
+
     this.messageHandler.registerHandler(MessageActions.SPA_NAVIGATION, async (message) => {
       const { FeatureManager } = await import('@/core/managers/content/FeatureManager.js');
       const featureManager = FeatureManager.getInstance();
